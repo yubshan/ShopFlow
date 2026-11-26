@@ -1,0 +1,98 @@
+const BadRequestError = require("../../shared/error/BadRequest.error");
+const NotFoundError = require("../../shared/error/NotFound.error");
+
+class ProductServices{
+    constructor(productRepo, categoryRepo){
+        this.productRepo = productRepo
+        this.categoryRepo = categoryRepo
+    }
+
+    async create(productData){
+        const {name, description, price, image, categoryId} = productData;
+        // check the validation of category id
+        const existingCategory = await this.categoryRepo.findCategoryById(categoryId);
+        if(!existingCategory){
+            logger.error({
+                summary: 'FAILED, product creation.',
+                message: `Can't create a product due to invaid category-id input.`,
+                module: 'Product/services.product: create'
+            });
+            throw new NotFoundError('Invalid category, no such category is registered.', {
+                code:'INVALID_ID', 
+                description: 'There is no such category is registered in system.'
+            })
+        }
+        // convert price to the lowest unit (paisa)
+        const unitPrice = price * 100;
+
+        const newProduct = await this.productRepo.createProduct({name, description, price: unitPrice, image, categoryId});
+        return newProduct;
+    }
+
+    async findAllProduct(){
+        return await this.productRepo.findAllProduct();
+    }
+
+    async findProductDetailsById(productId){
+        const existingProduct = await this.productRepo.findProductById(productId);
+        if(!existingProduct){
+            logger.error({
+                summary: 'FAILED, product fetching.',
+                message: `Can't fetch a product details, due to invaid product-id input.`,
+                module: 'Product/services.product: findProductDetailsById'
+            });
+            throw new NotFoundError('No product found.', {
+                code: 'INVALID_ID', 
+                description: 'There is no such product in a catalog.'
+            })
+        }
+        return existingProduct;
+    }
+
+    async findProductsByName(productName){
+        return await this.productRepo.findProductsByName(productName);
+    }
+
+    async updateProductById(productId, updatedData){
+        const {name, description, price, image} = productData;
+        const existingProduct = await this.productRepo.findProductById(productId);
+        if(!existingProduct){
+            logger.error({
+                summary: 'FAILED, product updating.',
+                message: `Can't update a product details, due to invaid product-id input.`,
+                module: 'Product/services.product: updateProductById'
+            });
+            throw new NotFoundError('No product found.', {
+                code: 'INVALID_ID', 
+                description: 'There is no such product in a catalog.'
+            })
+        }
+        const unitPrice = price == existingProduct.price ? price : price * 100;
+
+        const updatedProduct = await this.productRepo.updateProductById(productId, {name, description, unitPrice, image});
+        return updatedProduct;
+    }
+
+    async deleteProductById(productId){
+        const existingProduct = await this.productRepo.findProductById(productId);
+        if(!existingProduct){
+            logger.error({
+                summary: 'FAILED, product deletion.',
+                message: `Can't delete a product, due to invaid product-id input.`,
+                module: 'Product/services.product: deleteProductById'
+            });
+            throw new NotFoundError('No product found.', {
+                code: 'INVALID_ID', 
+                description: 'There is no such product in a catalog.'
+            })
+        }
+        await this.productRepo.deleteProductById(productId);
+        return existingProduct.id;
+    }
+
+
+
+}
+
+
+module.exports = ProductServices
