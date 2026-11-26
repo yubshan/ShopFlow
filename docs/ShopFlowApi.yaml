@@ -1,0 +1,868 @@
+openapi: 3.0.3
+info:
+  title: ShopFlow API
+  description: A small e-commerce order-processing application designed to demonstrate how backend systems manage orders reliably.
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:5000/api/v1
+    description: Development server
+
+tags:
+  - name: System
+    description: Health checks and service status
+  - name: Products
+    description: Product catalog browsing and management
+  - name: Categories
+    description: Product category lookup
+  - name: Customers
+    description: Demo customer identities for Phase 1
+  - name: Orders
+    description: Order processing and management
+
+components:
+  schemas:
+    ApiError:
+      type: object
+      properties:
+        code:
+          type: string
+          example: "INVALID_CODE"
+        description:
+          type: string
+          example: "The provided Product ID does not exist."
+
+    ErrorResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: false
+        message:
+          type: string
+          example: "Cannot find the requested resource."
+        error:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/ApiError'
+        data:
+          type: object
+          nullable: true
+          example: null
+
+    HealthResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: "Service is healthy."
+        error:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/ApiError'
+          example: []
+        data:
+          type: object
+          properties:
+            status:
+              type: string
+              example: "UP"
+            database:
+              type: string
+              example: "CONNECTED"
+            timestamp:
+              type: string
+              format: date-time
+
+    ProductListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: "Products retrieved successfully."
+        error:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/ApiError'
+          example: []
+        data:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/Product'
+
+    ProductResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: "Product retrieved successfully."
+        error:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/ApiError'
+          example: []
+        data:
+          $ref: '#/components/schemas/Product'
+
+    DeleteProductResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: "Product deleted successfully."
+        error:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/ApiError'
+          example: []
+        data:
+          type: object
+          nullable: true
+          example: null
+    
+    CreateProductRequest:
+      type: object
+      required: [name, description, price, image, categoryId]
+      properties:
+        name:
+          type: string
+          example: "A Cap"
+        description:
+          type: string
+          example: "100% cotton baseball cap"
+        price:
+          type: integer
+          description: "Price in minor currency units (e.g., cents)"
+          example: 12500
+        image:
+          type: string
+          format: uri
+          example: "https://picsum.photos/200"
+        categoryId:
+          type: string
+          format: uuid
+
+    UpdateProductRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          example: "A Cap"
+        description:
+          type: string
+        price:
+          type: integer
+          description: "Price in minor currency units (e.g., cents)"
+          example: 12500
+        image:
+          type: string
+          format: uri
+          example: "https://picsum.photos/200"
+        categoryId:
+          type: string
+          format: uuid
+
+    Product:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: "A Cap"
+        description:
+          type: string
+        price:
+          type: integer
+          description: "Price in minor currency units (e.g., cents)"
+          example: 12500
+        image:
+          type: string
+          format: uri
+          example: "https://picsum.photos/200"
+        categoryId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CategoryListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: "Categories retrieved successfully."
+        error:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/ApiError'
+          example: []
+        data:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/Category'
+
+    Category:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: "Gaming"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    Inventory:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        availableQuantity:
+          type: integer
+          description: "Available stock of the product."
+          example: 12
+        reservedQuantity:
+          type: integer
+          description: "Booked stock of the product."
+          example: 2
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    CustomerListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: "Customers retrieved successfully."
+        error:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/ApiError'
+          example: []
+        data:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/Customer'
+
+
+    Customer:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: "John Doe"
+        email:
+          type: string
+          example: "you@example.com"
+        address:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    OrderItemInput:
+      type: object
+      required: [productId, quantity]
+      properties:
+        productId:
+          type: string
+          format: uuid
+        quantity:
+          type: integer
+          minimum: 1
+          example: 2
+
+    CreateOrdersBody:
+      type: object
+      required: [customerId, address, currency, items]
+      properties:
+        customerId:
+          type: string
+          format: uuid
+        address:
+          type: string
+          example: "123 Main St, Biratnagar"
+        currency:
+          type: string
+          enum: [NRS, DOLLAR]
+          example: NRS
+        items:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/OrderItemInput'
+
+    Orders:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        customerId:
+          type: string
+          format: uuid
+        totalPrice:
+          type: integer
+          description: "Total summed price in minor currency units (e.g., cents)"
+          example: 125000
+        address:
+          type: string
+        status:
+          type: string
+          enum: [PENDING, PROCESSING, CONFIRMED, FAILED, CANCELLED]
+          example: PENDING
+        currency:
+          type: string
+          enum: [NRS, DOLLAR]
+          example: NRS
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderItems'
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    OrderItems:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        orderId:
+          type: string
+          format: uuid
+        productId:
+          type: string
+          format: uuid
+        productName:
+          type: string
+          example: "A Cap"
+        quantity:
+          type: integer
+          example: 10
+        unitPrice:
+          type: integer
+          description: "Unit price snapshot in minor currency units (e.g., cents)"
+          example: 12500
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    OrdersListResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: "Orders retrieved successfully."
+        error:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/ApiError'
+          example: []
+        data:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/Orders'
+
+    OrdersResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: "Order processed successfully."
+        error:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/ApiError'
+          example: []
+        data:
+          $ref: '#/components/schemas/Orders'
+
+    DeleteOrders:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [PENDING, PROCESSING, CONFIRMED, FAILED, CANCELLED]
+          example: CANCELLED
+        updatedAt:
+          type: string
+          format: date-time
+
+    DeleteOrdersResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: "Order cancelled successfully."
+        error:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/ApiError'
+          example: []
+        data:
+          $ref: '#/components/schemas/DeleteOrders'
+
+    StatusOrders:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [PENDING, PROCESSING, CONFIRMED, FAILED, CANCELLED]
+          example: PROCESSING
+        updatedAt:
+          type: string
+          format: date-time
+
+    StatusOrdersResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+          example: true
+        message:
+          type: string
+          example: "Order status fetched successfully."
+        error:
+          type: array
+          nullable: true
+          items:
+            $ref: '#/components/schemas/ApiError'
+          example: []
+        data:
+          $ref: '#/components/schemas/StatusOrders'
+
+paths:
+  /health:
+    get:
+      tags:
+        - System
+      summary: "Check API and database health"
+      description: "Verifies the API server and PostgreSQL connection are operational."
+      responses:
+        '200':
+          description: "Service is healthy."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: "Database or service unavailable."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /products:
+    get:
+      tags:
+        - Products
+      summary: "Get all products."
+      description: "Returns a list of products in the catalog."
+      responses:
+        '200':
+          description: "A list of products."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductListResponse'
+    post:
+      tags:
+        - Products
+      summary: "Create a new product"
+      description: "Adds a new product to the catalog."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProductRequest'
+      responses:
+        '201':
+          description: "Product created successfully."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '400':
+          description: "Invalid input data."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /products/{productId}:
+    parameters:
+      - in: path
+        name: productId
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags:
+        - Products
+      summary: "Get a product by id."
+      description: "Returns a product through a product id."
+      responses:
+        '200':
+          description: "Detail of a product."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '400':
+          description: "Invalid product ID format."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: "Product not found."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    patch:
+      tags:
+        - Products
+      summary: "Update an existing product by id."
+      description: "Returns an updated product."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProductRequest'
+      responses:
+        '200':
+          description: "Product details updated successfully."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '400':
+          description: "Invalid input data."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: "Product not found."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+        - Products
+      summary: "Delete an existing product by id."
+      description: "Deletes a record of the product from the catalog."
+      responses:
+        '200':
+          description: "Product has been successfully deleted."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteProductResponse'
+        '400':
+          description: "Invalid product ID format."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: "Product not found."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /orders:
+    get:
+      tags:
+        - Orders
+      summary: "Get all orders."
+      description: "Returns a list of orders in the system."
+      responses:
+        '200':
+          description: "A list of orders."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdersListResponse'
+    post:
+      tags:
+        - Orders
+      summary: "Create a new order"
+      description: "Validates stock, calculates totals, reserves inventory, and creates a new order."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateOrdersBody'
+      responses:
+        '201':
+          description: "New order created successfully."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdersResponse'
+        '400':
+          description: "Invalid input data."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: "Customer or product not found."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: "Insufficient stock available."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /orders/{orderId}:
+    parameters:
+      - in: path
+        name: orderId
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags:
+        - Orders
+      summary: "Get an order by id."
+      description: "Returns full order details and current status."
+      responses:
+        '200':
+          description: "Order retrieved successfully."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdersResponse'
+        '400':
+          description: "Invalid Order ID format."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: "Order not found."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+        - Orders
+      summary: "Cancel an existing order by order id."
+      description: "Cancels a pending order and releases reserved inventory."
+      parameters:
+        - in: cookie
+          name: customerId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: "Order has been successfully cancelled."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteOrdersResponse'
+        '400':
+          description: "Invalid Order ID format."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: "Order not found."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /orders/{orderId}/status:
+    parameters:
+      - in: path
+        name: orderId
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - in: cookie
+        name: customerId
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags:
+        - Orders
+      summary: "Fetch status of an existing order by order id."
+      description: "Fetches the current status of the order."
+      responses:
+        '200':
+          description: "Order status fetched successfully."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StatusOrdersResponse'
+        '400':
+          description: "Invalid Order ID format."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: "Order not found."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+
+  /customers/{customerId}/orders:
+    parameters:
+      - in: path
+        name: customerId
+        required: true
+        schema:
+          type: string
+          format: uuid
+    get:
+      tags:
+        - Orders
+      summary: "Get order history by customer id."
+      description: "Returns all orders placed by a specific customer."
+      responses:
+        '200':
+          description: "Order history of customer."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrdersListResponse'
+        '400':
+          description: "Invalid Customer ID format."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: "Customer not found."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /categories:
+    get:
+      tags:
+        - Categories
+      summary: "Get all categories."
+      description: "Returns available product categories for filtering and product creation."
+      responses:
+        '200':
+          description: "A list of categories."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoryListResponse'
+
+  /customers:
+    get:
+      tags:
+        - Customers
+      summary: "Get all demo customers."
+      description: "Returns seeded customer records so the frontend can select a customer identity."
+      responses:
+        '200':
+          description: "A list of customers."
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CustomerListResponse'

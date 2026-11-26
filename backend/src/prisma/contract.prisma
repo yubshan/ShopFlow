@@ -1,0 +1,95 @@
+// use prisma-8
+model Product {
+  id          Uuid               @id @onCreate(uuid(7))
+  name        String
+  description String
+  price       Int
+  image       String
+
+  categoryId  Uuid               @map("category_id")
+  category    Category           @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  inventory   Inventory?
+  orderItems  OrderItems[]
+  createdAt   DateTime           @map("created_at") @default(now()) @onCreate(now())
+  updatedAt   temporal.UpdatedAt @map("updated_at")
+}
+
+model Category {
+  id        Uuid               @id @onCreate(uuid(7))
+  name      String
+
+  products  Product[]
+
+  createdAt DateTime           @map("created_at") @default(now()) @onCreate(now())
+  updatedAt temporal.UpdatedAt @map("updated_at")
+}
+
+model Inventory {
+  id                Uuid               @id @onCreate(uuid(7))
+  availableQuantity Int                @map("available_quantity")
+  reservedQuantity  Int                @map("reserved_quantity")
+
+  productId         Uuid               @unique @map("product_id")
+  product           Product            @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  createdAt         DateTime           @map("created_at") @default(now()) @onCreate(now())
+  updatedAt         temporal.UpdatedAt @map("updated_at")
+}
+
+model Customer {
+  id        Uuid               @id @onCreate(uuid(7))
+  name      String
+  email     String             @unique  
+  address   String
+
+  orders    Orders[]
+  createdAt DateTime           @map("created_at") @default(now()) @onCreate(now())
+  updatedAt temporal.UpdatedAt @map("updated_at")
+}
+
+enum OrderStatus {
+  PENDING //order has been accepted but not being proccesed 
+  PROCESSING //async processing is on the way
+  CONFIRMED // after successfull payment 
+  FAILED // payment failed
+  CANCELLED // on order cancel 
+}
+
+enum Currency {
+  NRS
+  DOLLAR
+}
+
+model Orders {
+  id         Uuid               @id @onCreate(uuid(7))
+
+  customerId Uuid               @map("customer_id")
+  customer   Customer           @relation(fields: [customerId], references: [id])
+  totalPrice Int                @map("total_price")
+  address    String
+
+  status     OrderStatus        @default(PENDING)
+  currency   Currency           @default(NRS)
+
+  order      OrderItems[]
+
+  createdAt  DateTime           @map("created_at") @default(now()) @onCreate(now())
+  updatedAt  temporal.UpdatedAt @map("updated_at")
+}
+
+model OrderItems {
+  id          Uuid               @id @onCreate(uuid(7))
+
+  orderId     Uuid               @map("order_id")
+  order       Orders             @relation(fields: [orderId], references: [id])
+
+  productId   Uuid               @map("product_id")
+  product     Product            @relation(fields: [productId], references: [id])
+  productName String             @map("product_name")
+  quantity    Int
+  unitPrice   Int                @map("unit_price")
+
+  createdAt   DateTime           @map("created_at") @default(now()) @onCreate(now())
+  updatedAt   temporal.UpdatedAt @map("updated_at")
+}

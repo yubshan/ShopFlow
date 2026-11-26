@@ -1,0 +1,921 @@
+# ShopFlow — Project Specification
+
+**Project type:** Distributed order-processing platform  
+**Primary focus:** Backend engineering and distributed systems  
+**Backend:** Node.js, Express  
+**Database:** PostgreSQL  
+**Message broker:** RabbitMQ (introduced in a later stage)  
+**Frontend:** Minimal React application  
+**Architecture:** Modular monolith initially, with separate background workers introduced later
+
+---
+
+# 1. Project Overview
+
+ShopFlow is a small e-commerce order-processing application designed to demonstrate how backend systems manage orders reliably.
+
+Customers can browse products, add products to a cart, place orders, and track their order status.
+
+Behind the customer-facing application, ShopFlow manages inventory, order creation, payment simulation, background processing, retries, and failure recovery.
+
+An engineering operations interface allows developers to inspect orders, monitor background jobs, investigate failures, and understand how the system behaves when individual components become unavailable.
+
+The central engineering challenge is this:
+
+**How can a backend reliably process an order when multiple operations must happen, messages may be delivered more than once, and individual components can fail?**
+
+For example:
+
+1. A customer submits an order.
+2. The backend checks whether the requested products are available.
+3. The backend reserves the required inventory.
+4. The order is stored in PostgreSQL.
+5. The backend schedules asynchronous processing.
+6. A worker simulates payment processing.
+7. The order is updated according to the result.
+8. A notification record is created.
+9. The customer can retrieve the latest order status.
+
+These operations should not all need to happen inside one HTTP request.
+
+ShopFlow will gradually evolve from a simple API backed by PostgreSQL into an asynchronous order-processing system using RabbitMQ and independent worker processes.
+
+# 2. Product Goals
+
+## 2.1 Customer goals
+
+A customer should be able to:
+
+- View the available product catalog.
+- View product details and prices.
+- Add products to a shopping cart.
+- Update quantities or remove cart items.
+- Submit an order.
+- Receive an order identifier.
+- Retrieve an order and see its current status.
+- View the history of their orders.
+
+## 2.2 Engineering goals
+
+An engineer should be able to:
+
+- Inspect all orders.
+- Inspect individual order details.
+- Understand the lifecycle of an order.
+- Inspect background jobs and processing attempts.
+- Identify failed jobs.
+- Inspect retry and dead-letter information.
+- Observe worker health and queue backlog.
+- Trigger controlled failures in a local development environment.
+- Verify that the system recovers correctly.
+
+## 2.3 Learning goals
+
+The project should provide practical experience with:
+
+- REST API design.
+- Node.js and asynchronous programming.
+- PostgreSQL schema design.
+- Database transactions.
+- Concurrent requests.
+- Inventory consistency.
+- Idempotency.
+- Message queues.
+- RabbitMQ delivery semantics.
+- Transactional outbox pattern.
+- Idempotent consumers.
+- Retries and dead-letter queues.
+- Saga workflows and compensation.
+- Logging, metrics, and tracing.
+- Load testing and recovery experiments.
+
+# 3. Scope and Non-Goals
+
+The project is not intended to become a complete commercial e-commerce platform.
+
+The first version will use:
+
+- A small catalog of approximately 12–20 sample products.
+- A simple cart.
+- A demo customer identity or seeded customer.
+- Simulated payment processing.
+- A local or development-only notification mechanism.
+- A private development operations interface.
+
+The project will not initially include:
+
+- Real payment processing.
+- Actual card information.
+- Real shipping integrations.
+- Complex authentication and account management.
+- Multiple independent microservices.
+- Kubernetes or multi-region deployment.
+- Kafka, Redis, or Elasticsearch without a demonstrated need.
+
+# 4. Main System Components
+
+## 4.1 Customer frontend
+
+The frontend communicates with the backend through HTTP APIs.
+
+It displays:
+
+- Product catalog.
+- Cart.
+- Checkout.
+- Order history.
+- Order details and status.
+
+The frontend does not make business decisions about inventory, payment success, or order state transitions. Those decisions belong to the backend.
+
+## 4.2 Backend API
+
+The API is responsible for:
+
+- Receiving HTTP requests.
+- Validating request data.
+- Applying business rules.
+- Reading and writing PostgreSQL records.
+- Managing database transactions.
+- Creating and retrieving orders.
+- Coordinating background processing.
+- Providing operational information through restricted development endpoints.
+
+The initial backend is a modular monolith: one Node.js application with clearly separated business modules.
+
+## 4.3 PostgreSQL
+
+PostgreSQL is the authoritative data store.
+
+It stores:
+
+- Products.
+- Customers or demo customer records.
+- Inventory.
+- Orders.
+- Order items.
+- Payment attempts.
+- Order status history.
+- Notification records.
+- Idempotency records.
+- Outbox events.
+- Message-processing records.
+
+## 4.4 RabbitMQ
+
+RabbitMQ is introduced after the basic API and database functionality work.
+
+It transports asynchronous work between the API-side publisher and background workers.
+
+For example, an order-created event can trigger payment simulation and subsequent notification processing.
+
+RabbitMQ is not the source of truth for orders. PostgreSQL remains authoritative.
+
+## 4.5 Background workers
+
+Workers process asynchronous tasks independently of the HTTP API.
+
+Potential responsibilities:
+
+- Payment simulation.
+- Notification creation.
+- Other order-processing tasks introduced later.
+
+Workers must handle retries, duplicate message delivery, and temporary failures safely.
+
+## 4.6 Operations interface
+
+The operations interface consumes restricted backend endpoints.
+
+It displays:
+
+- Order counts.
+- Order processing states.
+- Worker status.
+- Queue backlog.
+- Retry counts.
+- Failed jobs.
+- Processing history.
+- Basic system metrics.
+
+Development-only failure controls must not be exposed as unrestricted public endpoints.
+
+# 5. Core Business Entities
+
+These are the main concepts that the API and database will represent.
+
+## 5.1 Product
+
+A product represents an item available for purchase.
+
+Suggested fields:
+
+- id
+- name
+- description
+- price_cents
+- active
+- created_at
+- updated_at
+
+Prices should be stored as integer minor currency units rather than floating-point numbers.
+
+For example, an item costing 25.00 currency units can be represented as 2500 minor units. The selected currency must be explicit in the application.
+
+## 5.2 Inventory
+
+Inventory represents the quantity of a product available for sale.
+
+Suggested fields:
+
+- product_id
+- available_quantity
+- reserved_quantity
+- updated_at
+
+Inventory operations must prevent overselling.
+
+The API must not trust a quantity displayed by the frontend. It must verify availability against the database when checkout is submitted.
+
+## 5.3 Customer
+
+A customer represents the person placing an order.
+
+Suggested fields:
+
+- id
+- name
+- email
+- created_at
+
+Initially, the project may use seeded customers or a fixed development identity.
+
+Do not build full authentication until it becomes necessary.
+
+## 5.4 Order
+
+An order represents a customer's purchase request.
+
+Suggested fields:
+
+- id
+- customer_id
+- status
+- total_amount_cents
+- currency
+- idempotency_key
+- created_at
+- updated_at
+
+The order stores its overall processing status.
+
+An order must not rely on the current product catalog to reconstruct its original price. Its order items should preserve the price at the time of purchase.
+
+## 5.5 Order Item
+
+An order item represents one product included in an order.
+
+Suggested fields:
+
+- id
+- order_id
+- product_id
+- product_name
+- quantity
+- unit_price_cents
+- line_total_cents
+
+The product name and unit price are snapshots of what the customer purchased.
+
+## 5.6 Payment Attempt
+
+A payment attempt records the simulated payment operation.
+
+Suggested fields:
+
+- id
+- order_id
+- status
+- amount_cents
+- attempt_number
+- failure_reason
+- created_at
+- updated_at
+
+Payment simulation can produce success or failure outcomes.
+
+No real financial transaction takes place.
+
+## 5.7 Order Event / Status History
+
+This records meaningful changes to an order.
+
+Suggested fields:
+
+- id
+- order_id
+- previous_status
+- new_status
+- event_type
+- description
+- created_at
+
+This history helps customers understand order progress and allows engineers to investigate problems.
+
+## 5.8 Background Job / Processing Record
+
+A processing record represents work that must be performed asynchronously.
+
+Suggested fields:
+
+- id
+- order_id
+- job_type
+- status
+- attempt_count
+- last_error
+- created_at
+- updated_at
+
+The implementation may evolve as RabbitMQ is introduced. Do not assume that a database job record and a RabbitMQ message are the same thing.
+
+## 5.9 Outbox Event
+
+An outbox event records an event that must eventually be published to the message broker.
+
+Suggested fields:
+
+- id
+- aggregate_type
+- aggregate_id
+- event_type
+- payload
+- status
+- created_at
+- published_at
+
+The order and its outbox event should be committed in the same PostgreSQL transaction.
+
+A separate publisher can then deliver the event to RabbitMQ.
+
+## 5.10 Idempotency Record
+
+An idempotency record helps the API recognize repeated client requests.
+
+Suggested fields:
+
+- id
+- idempotency_key
+- request_hash
+- response_status
+- response_body
+- created_at
+
+The exact design can be refined when implementing checkout.
+
+A repeated key with the same request should return the original outcome rather than accidentally creating another order. Reusing a key with a different request payload should be rejected.
+
+# 6. Order Lifecycle
+
+The order lifecycle must be explicit.
+
+A proposed set of statuses:
+
+- PENDING: order has been accepted but processing is not complete.
+- PROCESSING: asynchronous processing is underway.
+- CONFIRMED: payment simulation succeeded and the order is confirmed.
+- FAILED: processing failed and the order cannot proceed.
+- CANCELLED: the order was cancelled and applicable reservations were released.
+
+A typical successful flow:
+
+PENDING → PROCESSING → CONFIRMED
+
+A failed payment flow:
+
+PENDING → PROCESSING → FAILED
+
+A cancellation flow:
+
+PENDING → CANCELLED
+
+The exact transitions must be enforced by backend business logic.
+
+Do not allow arbitrary status changes from the frontend.
+
+An order should also have a status history so that each meaningful transition can be inspected.
+
+## Inventory lifecycle
+
+When checkout succeeds, the requested quantity must be reserved safely.
+
+For example:
+
+- Available stock: 5
+- Customer requests: 2
+- Reserved quantity increases by 2.
+- Available quantity decreases by 2.
+
+If the order is confirmed, the reservation can be committed according to the chosen inventory model.
+
+If processing fails or the order is cancelled, the reservation must be released.
+
+Choose one inventory accounting model and apply it consistently. Do not accidentally decrement stock both at reservation time and confirmation time.
+
+# 7. API Design Principles
+
+The API should follow these principles:
+
+1. Use resource-oriented REST endpoints.
+2. Use appropriate HTTP methods and status codes.
+3. Validate all incoming data.
+4. Never trust frontend-supplied prices or inventory values.
+5. Use database transactions for operations that must succeed or fail together.
+6. Keep database queries parameterized.
+7. Return consistent error responses.
+8. Avoid exposing stack traces or internal implementation details.
+9. Use pagination for potentially large collections.
+10. Separate customer endpoints from operations endpoints.
+11. Use idempotency for operations where clients may retry requests.
+12. Document the meaning of every important order status.
+
+Use a versioned API prefix:
+
+`/api/v1`
+
+# 8. Customer API Endpoints
+
+## 8.1 Product catalog
+
+### GET /api/v1/products
+
+Returns active products.
+
+Optional query parameters:
+
+- limit
+- offset
+- search
+
+Example:
+
+`GET /api/v1/products?limit=10&offset=0`
+
+Expected response:
+
+- A list of products.
+- Pagination information.
+- Product prices.
+- Availability information where appropriate.
+
+### GET /api/v1/products/:productId
+
+Returns one product.
+
+Possible outcomes:
+
+- 200: product found.
+- 404: product does not exist or is not available.
+
+## 8.2 Cart
+
+The first version can keep the cart in the frontend rather than introducing persistent server-side cart storage.
+
+The frontend sends the selected product IDs and quantities to checkout.
+
+The backend recalculates prices and validates inventory.
+
+Persistent carts can be introduced later if there is a clear reason.
+
+## 8.3 Checkout
+
+### POST /api/v1/orders
+
+Creates an order.
+
+Example request:
+
+```json
+{
+  "customerId": "customer-1",
+  "items": [
+    {
+      "productId": "product-1",
+      "quantity": 2
+    },
+    {
+      "productId": "product-2",
+      "quantity": 1
+    }
+  ]
+}
+```
+
+The customer must not provide authoritative prices or totals.
+
+The backend must:
+
+1. Validate the customer and items.
+2. Verify that products exist and are active.
+3. Check stock.
+4. Calculate prices and totals from database records.
+5. Reserve inventory safely.
+6. Create the order.
+7. Create order items with price snapshots.
+8. Record the initial order status.
+9. Commit all required database changes together.
+
+In the later messaging architecture, the transaction also creates an outbox event.
+
+The API returns an order identifier and its initial status.
+
+Possible responses:
+
+- 201: order created.
+- 400: malformed request.
+- 404: unknown customer or product, according to the chosen error policy.
+- 409: insufficient stock or idempotency conflict.
+- 500: unexpected internal error.
+
+Checkout should eventually require an `Idempotency-Key` header.
+
+Example:
+
+`Idempotency-Key: checkout-unique-123`
+
+Repeated submissions with the same key and same request should not create duplicate orders.
+
+## 8.4 Retrieve order
+
+### GET /api/v1/orders/:orderId
+
+Returns:
+
+- Order ID.
+- Customer reference.
+- Items.
+- Quantity.
+- Price snapshots.
+- Total.
+- Current status.
+- Creation time.
+- Status history.
+
+## 8.5 Order history
+
+### GET /api/v1/customers/:customerId/orders
+
+Returns the customer's orders.
+
+Support:
+
+- limit
+- offset
+- status filter
+
+In a real authenticated application, the customer identity must come from the authenticated session rather than an arbitrary customer ID in the URL. The initial development version can use seeded demo identities.
+
+# 9. Operations API Endpoints
+
+Operations endpoints are intended for the engineering dashboard.
+
+They should be separate from customer-facing routes.
+
+## 9.1 Order inspection
+
+### GET /api/v1/ops/orders
+
+Returns a paginated order list.
+
+Optional filters:
+
+- status
+- created_after
+- created_before
+- limit
+- offset
+
+### GET /api/v1/ops/orders/:orderId
+
+Returns detailed order information, including:
+
+- Order and item data.
+- Status history.
+- Payment attempts.
+- Associated processing records.
+- Related error information.
+
+## 9.2 Background processing inspection
+
+### GET /api/v1/ops/jobs
+
+Returns background processing records.
+
+Optional filters:
+
+- status
+- job_type
+- order_id
+- limit
+- offset
+
+### GET /api/v1/ops/jobs/:jobId
+
+Returns the details and processing history of one job.
+
+### GET /api/v1/ops/jobs/failed
+
+Returns jobs that have failed or reached the dead-letter handling stage.
+
+## 9.3 System overview
+
+### GET /api/v1/ops/overview
+
+Returns useful operational information, such as:
+
+- Total orders.
+- Orders by status.
+- Failed jobs.
+- Pending jobs.
+- Queue backlog.
+- Worker health.
+- Basic request and processing metrics.
+
+The API should eventually provide real measured data, not hard-coded dashboard numbers.
+
+## 9.4 Development failure controls
+
+These are optional development-only controls.
+
+Examples:
+
+- Pause a worker.
+- Resume a worker.
+- Trigger a simulated processing failure.
+- Trigger a retry experiment.
+
+These controls must be disabled in production and must never allow arbitrary users to manipulate business data.
+
+# 10. HTTP Response and Error Conventions
+
+Use consistent JSON responses.
+
+A successful resource response might look like:
+
+```json
+{
+  "order": {
+    "id": "order-123",
+    "status": "PENDING",
+    "totalAmountCents": 5000
+  }
+}
+```
+
+A failed request might look like:
+
+```json
+{
+  "error": {
+    "code": "INSUFFICIENT_STOCK",
+    "message": "The requested quantity is not available."
+  }
+}
+```
+
+Important HTTP status codes:
+
+- 200: successful retrieval or action.
+- 201: resource created.
+- 202: request accepted for asynchronous processing, where appropriate.
+- 400: invalid request.
+- 401: unauthenticated request, once authentication exists.
+- 403: authenticated but not authorized.
+- 404: resource not found.
+- 409: conflict, such as insufficient stock or idempotency conflict.
+- 422: semantically invalid request, if adopted consistently.
+- 429: rate limit exceeded, if rate limiting is introduced.
+- 500: unexpected server error.
+- 503: temporary service unavailability.
+
+Do not return a 200 response merely because the HTTP request reached the server. The response should accurately describe the result of the operation.
+
+# 11. Database Design Expectations
+
+The initial database should contain the essential tables:
+
+- products
+- inventory
+- customers
+- orders
+- order_items
+- order_status_history
+
+As the system evolves, introduce:
+
+- payment_attempts
+- idempotency_records
+- processing_records
+- outbox_events
+- processed_messages or inbox_records
+
+Use:
+
+- Primary keys.
+- Foreign keys.
+- NOT NULL constraints.
+- CHECK constraints.
+- Unique constraints.
+- Appropriate indexes.
+- Transactions for related changes.
+
+Do not create every table before understanding its purpose. Add tables as their associated features are implemented.
+
+# 12. Asynchronous Order Processing
+
+The first version processes an order synchronously in the API and database.
+
+Later, RabbitMQ will be introduced.
+
+A possible asynchronous flow:
+
+1. API validates and creates an order.
+2. API commits the order, inventory reservation, status history, and outbox event in one database transaction.
+3. An outbox publisher reads unpublished events.
+4. The publisher sends an event to RabbitMQ.
+5. RabbitMQ delivers the event to a worker.
+6. The worker processes the task.
+7. The worker records the result in PostgreSQL.
+8. The worker acknowledges the message after the required database work succeeds.
+9. If processing fails, retry and dead-letter policies determine what happens next.
+
+Important reliability rule:
+
+The worker must be safe if it receives the same event more than once.
+
+Do not assume RabbitMQ provides exactly-once business execution.
+
+# 13. Payment Simulation
+
+Payment processing is simulated.
+
+The worker may:
+
+- Succeed.
+- Fail temporarily.
+- Fail permanently.
+
+For reproducible testing, a development configuration can control the outcome.
+
+For example:
+
+- SUCCESS: payment succeeds.
+- TRANSIENT_FAILURE: payment fails temporarily and may succeed on retry.
+- PERMANENT_FAILURE: payment fails and should not continue retrying indefinitely.
+
+The payment outcome must be stored in PostgreSQL.
+
+A payment failure must trigger a defined order outcome and appropriate inventory compensation.
+
+# 14. Notification Processing
+
+After an order reaches a meaningful state, the system can create a notification record.
+
+For the initial version, notifications can be stored in PostgreSQL and displayed in the application or logged to the console.
+
+Real email delivery is unnecessary.
+
+The notification process provides another example of asynchronous work and independent failure handling.
+
+# 15. Suggested Backend Module Boundaries
+
+Keep business logic separated even though the application starts as a monolith.
+
+Suggested modules:
+
+- catalog: product retrieval and management.
+- inventory: stock availability and reservations.
+- customers: demo customer records.
+- orders: checkout and order lifecycle.
+- payments: simulated payment operations.
+- notifications: notification records.
+- operations: inspection and system overview.
+- messaging: introduced later for RabbitMQ publishing and consuming.
+- observability: logging, metrics, and request correlation.
+
+Keep HTTP routing, business logic, and database access distinct.
+
+A route handler should not contain every business rule and SQL query directly.
+
+# 16. Development Stages
+
+## Stage 1: Basic API
+
+Build:
+
+- Health endpoint.
+- Product retrieval.
+- PostgreSQL connection.
+- Order creation.
+- Order retrieval.
+
+Demonstrate that data persists after restarting the API.
+
+## Stage 2: Correctness
+
+Add:
+
+- Inventory management.
+- Database transactions.
+- Concurrent checkout protection.
+- Idempotency.
+
+Demonstrate that inventory cannot be oversold.
+
+## Stage 3: Asynchronous processing
+
+Add:
+
+- RabbitMQ.
+- Background worker.
+- Payment simulation.
+- Retry handling.
+- Dead-letter handling.
+
+Demonstrate worker failure and recovery.
+
+## Stage 4: Messaging reliability
+
+Add:
+
+- Transactional outbox.
+- Idempotent consumers.
+- Message-processing records.
+- Duplicate delivery tests.
+
+Demonstrate that a duplicate event does not duplicate the business effect.
+
+## Stage 5: Order workflow
+
+Add:
+
+- Explicit order state transitions.
+- Payment failure handling.
+- Inventory compensation.
+- Notification processing.
+
+Demonstrate a complete successful and failed order lifecycle.
+
+## Stage 6: Operations and observability
+
+Add:
+
+- Operations API.
+- Engineering dashboard.
+- Structured logs.
+- Metrics.
+- Correlation IDs.
+
+Demonstrate how to investigate a failed order.
+
+## Stage 7: Performance and recovery
+
+Add:
+
+- Load testing.
+- Worker concurrency experiments.
+- Recovery tests.
+- CI.
+- Documentation.
+
+Publish reproducible performance and reliability results.
+
+# 17. Acceptance Criteria
+
+The project is ready for a meaningful portfolio demonstration when:
+
+1. A customer can browse products and submit an order.
+2. The backend validates requests and stores order data correctly.
+3. Inventory cannot be oversold under concurrent checkout.
+4. A repeated checkout request cannot unintentionally create duplicate orders.
+5. Background work is processed asynchronously.
+6. A worker can fail and recover without losing tracked work.
+7. Duplicate message delivery does not duplicate business effects.
+8. Retry and dead-letter behavior is documented and tested.
+9. Payment failure leads to a defined order outcome.
+10. Inventory reservations are correctly released or committed.
+11. Engineers can inspect orders and processing failures.
+12. Logs and metrics help explain what happened.
+13. Automated tests cover normal and failure scenarios.
+14. Another developer can run the project by following the README.
+15. Performance claims are backed by reproducible measurements.
+
+# 18. Guiding Engineering Rule
+
+Build the smallest working system that demonstrates the concept currently being studied.
+
+Do not introduce a technology just because it appears in a distributed-systems architecture diagram.
+
+Every additional component must have a clear responsibility and solve a problem that can be demonstrated.
+
+The final ShopFlow project should show not only that you can build an API, but that you understand how to make a backend behave correctly when requests are repeated, processes crash, messages arrive more than once, and dependencies temporarily become unavailable.
