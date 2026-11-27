@@ -1,81 +1,171 @@
 const BadRequestError = require("../../shared/error/BadRequest.error");
+const ConflictError = require("../../shared/error/Conflict.error");
+const DuplicateError = require("../../shared/error/Duplicate.error");
 const NotFoundError = require("../../shared/error/NotFound.error");
 
 class InventroyServices{
     constructor(inventroyRepo){
         this.inventroyRepo = inventroyRepo;
     }
-
-    async create(inventroyData){
+    validateQuantity(quantity){
+        if(!Number.isInteger(quantity) || quantity >=0){
+            throw new BadRequestError("Invalid stock quantity.", {
+                code: "INVALID_QUANTITY", 
+                description: "Quantity must be a positive integer."
+            })
+        }
+    }
+    async createInventory(inventroyData){
         const {productId, stock } = inventroyData;
-       
-        // convert price to the lowest unit (paisa)
+        this.validateQuantity(stock);
+        const existingInventroy = await this.inventroyRepo.findInventoryByProductId(productId);
+        if(existingInventroy){
+            logger.error({
+                summary: 'FAILED, Inventroy creation.',
+                message: `Can't create a new Inventroy, due to duplicate entry.`,
+                module: 'Inventroy/services.Inventroy: createInventory'
+            });
+            throw new DuplicateError(`Already has am inventory for product with id-${productId}`, {
+                code: 'CONFLICT', 
+                description: 'There is already an inventroy for product.'
+            })
+        }
+
+
         const availableQuantity = stock;
 
-
-        const newInventroy = await this.inventroyRepo.createInventory({name, description, price: unitPrice, image, categoryId});
+        const newInventroy = await this.inventroyRepo.createInventory({availableQuantity, reservedQuantity: 0, productId});
         return newInventroy;
     }
 
     async findAllInventroy(){
-        return await this.InventroyRepo.findAllInventroy();
+        return await this.inventroyRepo.findAllInventory();
     }
 
-    async findInventroyDetailsById(InventroyId){
-        const existingInventroy = await this.InventroyRepo.findInventroyById(InventroyId);
+    async findInventoryByProductId(productId){
+        const existingInventroy =  await this.inventroyRepo.findInventoryByProductId(productId);
         if(!existingInventroy){
             logger.error({
                 summary: 'FAILED, Inventroy fetching.',
-                message: `Can't fetch a Inventroy details, due to invaid Inventroy-id input.`,
-                module: 'Inventroy/services.Inventroy: findInventroyDetailsById'
+                message: `Can't fetch a Inventroy details, due to invaid product-id input.`,
+                module: 'Inventroy/services.Inventroy: findInventoryByProductId'
             });
             throw new NotFoundError('No Inventroy found.', {
                 code: 'INVALID_ID', 
-                description: 'There is no such Inventroy in a catalog.'
+                description: 'There is no inventory for this product.'
             })
         }
         return existingInventroy;
     }
 
-    async findInventroysByName(InventroyName){
-        return await this.InventroyRepo.findInventroysByName(InventroyName);
-    }
 
-    async updateInventroyById(InventroyId, updatedData){
-        const {name, description, price, image} = InventroyData;
-        const existingInventroy = await this.InventroyRepo.findInventroyById(InventroyId);
-        if(!existingInventroy){
+    async incrementStockByProductId(productId, additionalStock ){
+        this.validateQuantity(additionalStock);
+        
+        const updatedInventroy = await this.inventroyRepo.incrementStock(productId, additionalStock);
+        if(updatedInventroy.count === 0){
             logger.error({
                 summary: 'FAILED, Inventroy updating.',
-                message: `Can't update a Inventroy details, due to invaid Inventroy-id input.`,
-                module: 'Inventroy/services.Inventroy: updateInventroyById'
+                message: `Can't update a Inventroy details, due to invaid product-id input.`,
+                module: 'Inventroy/services.Inventroy: incrementStockByProductId'
             });
             throw new NotFoundError('No Inventroy found.', {
                 code: 'INVALID_ID', 
-                description: 'There is no such Inventroy in a catalog.'
+                description: 'There is no inventory for this product.'
             })
         }
-        const unitPrice = price == existingInventroy.price ? price : price * 100;
-
-        const updatedInventroy = await this.InventroyRepo.updateInventroyById(InventroyId, {name, description, unitPrice, image});
-        return updatedInventroy;
+        return this.inventroyRepo.findInventoryByProductId(productId);
     }
 
-    async deleteInventroyById(InventroyId){
-        const existingInventroy = await this.InventroyRepo.findInventroyById(InventroyId);
-        if(!existingInventroy){
+    async decrementStockByProductId(productId, reservedStock){
+        this.validateQuantity(reservedStock);
+
+        const updatedInventroy = await this.inventroyRepo.reserveStock(productId, reservedStock);
+        if(updatedInventroy.count === 0) {
+            const existingInventroy = await this.inventroyRepo.findInventoryByProductId(productId);
+            if(!existingInventroy){
+                logger.error({
+                    summary: 'FAILED, Inventroy updating.',
+                    message: `Can't update a Inventroy details, due to invaid product-id input.`,
+                    module: 'Inventroy/services.Inventroy: decrementStockByProductId'
+                });
+                throw new NotFoundError('No Product found.', {
+                    code: 'INVALID_ID', 
+                    description: 'There is no such Product in a catalog.'
+                })
+            }
             logger.error({
-                summary: 'FAILED, Inventroy deletion.',
-                message: `Can't delete a Inventroy, due to invaid Inventroy-id input.`,
-                module: 'Inventroy/services.Inventroy: deleteInventroyById'
+                summary: 'FAILED, Inventroy updating.',
+                message: `Can't update a Inventroy details, due to insufficient stock.`,
+                module: 'Inventroy/services.Inventroy: decrementStockByProductId'
             });
-            throw new NotFoundError('No Inventroy found.', {
-                code: 'INVALID_ID', 
-                description: 'There is no such Inventroy in a catalog.'
+            throw new ConflictError('Not enough Product found in inventory.', {
+                code: 'DEPLETED', 
+                description: 'There is not enough stock in a catalog.'
             })
         }
-        await this.InventroyRepo.deleteInventroyById(InventroyId);
-        return existingInventroy.id;
+        return this.inventroyRepo.findInventoryByProductId(productId);
+    }
+
+    async clearStockByProductId(productId, checkoutStock){
+        this.validateQuantity(checkoutStock);
+        const updatedInventroy = await this.inventroyRepo.fulfillReservedStock(productId, checkoutStock);
+        if(updatedInventroy.count === 0){
+            const existingInventroy = await this.inventroyRepo.findInventoryByProductId(productId);
+            if(!existingInventroy){
+                logger.error({
+                    summary: 'FAILED, Inventroy updating.',
+                    message: `Can't update a Inventroy details, due to invaid product-id input.`,
+                    module: 'Inventroy/services.Inventroy: clearStockByProductId'
+                });
+                throw new NotFoundError('No Product found.', {
+                    code: 'INVALID_ID', 
+                    description: 'There is no such Product in a catalog.'
+                })
+            }
+            logger.error({
+                summary: 'FAILED, Inventroy updating.',
+                message: `Can't update a Inventroy details, due to insufficient stock.`,
+                module: 'Inventroy/services.Inventroy: clearStockByProductId'
+            });
+            throw new ConflictError('Not enough Product found in inventory.', {
+                code: 'DEPLETED', 
+                description: 'There is not enough stock in a catalog.'
+            })
+        }
+
+        return this.inventroyRepo.findInventoryByProductId(productId);
+
+    }
+
+    async releaseReserved(productId, releaseStock){
+        this.validateQuantity(releaseStock);
+        const updatedInventroy = await this.inventroyRepo.releaseReservedStock(productId, releaseStock);
+        if(updatedInventroy.count === 0){
+            const existingInventroy = await this.inventroyRepo.findInventoryByProductId(productId);
+            if(!existingInventroy){
+                logger.error({
+                    summary: 'FAILED, Inventroy updating.',
+                    message: `Can't update a Inventroy details, due to invaid product-id input.`,
+                    module: 'Inventroy/services.Inventroy: releaseReserved'
+                });
+                throw new NotFoundError('No Product found.', {
+                    code: 'INVALID_ID', 
+                    description: 'There is no such Product in a catalog.'
+                })
+            }
+            logger.error({
+                summary: 'FAILED, Inventroy updating.',
+                message: `Can't update a Inventroy details, due to insufficient stock.`,
+                module: 'Inventroy/services.Inventroy: releaseReserved'
+            });
+            throw new ConflictError('Not enough Product found in inventory.', {
+                code: 'DEPLETED', 
+                description: 'There is not enough stock in a catalog.'
+            })
+        }
+
+        return this.inventroyRepo.findInventoryByProductId(productId);
     }
 
 
