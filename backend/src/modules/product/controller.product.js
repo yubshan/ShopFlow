@@ -16,9 +16,9 @@ class ProductController{
 
     createProduct = async (req, res, next) =>{
         try{
-            const {name, description, price, image, categoryId, stock} = req.body;
-
-            const newProduct = await this.service.createProduct({name, description, price, image, categoryId});
+            const {name, description, price, categoryId, stock} = req.body;
+            const image = req.file.image;
+            const newProduct = await this.service.createProduct({name, description, price, image, categoryId, stock});
             loggers.success({
                 summary: "COMPLETE, product creation",
                 message: `A product with id -${newProduct.id} has been successfully created.`,
@@ -85,9 +85,10 @@ class ProductController{
     updateProductById = async(req, res, next)=>{
         try {
             const{productId} = req.params.productId;
-            const{name, description, price, image} = req.body;
+            const{name, description, price,stock} = req.body;
+            const image = req.file.image;
 
-            const updatedProduct = await this.service.updateProductById(productId, {name, description, price, image});
+            const updatedProduct = await this.service.updateProductById(productId, {name, description, price, image, stock});
             loggers.success({
                 summary: "COMPLETE, product updation",
                 message: `A product with id -${updatedProduct.id} has been successfully updated.`,
