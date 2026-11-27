@@ -16,7 +16,7 @@ class ProductController{
 
     createProduct = async (req, res, next) =>{
         try{
-            const {name, description, price, image, categoryId} = req.body;
+            const {name, description, price, image, categoryId, stock} = req.body;
 
             const newProduct = await this.service.createProduct({name, description, price, image, categoryId});
             loggers.success({

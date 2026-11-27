@@ -2,13 +2,14 @@ const BadRequestError = require("../../shared/error/BadRequest.error");
 const NotFoundError = require("../../shared/error/NotFound.error");
 
 class ProductServices{
-    constructor(productRepo, categoryRepo){
+    constructor(productRepo, categoryRepo, invetory){
         this.productRepo = productRepo
         this.categoryRepo = categoryRepo
+        this.invetory = invetory;
     }
 
     async create(productData){
-        const {name, description, price, image, categoryId} = productData;
+        const {name, description, price, image, categoryId, stock} = productData;
         // check the validation of category id
         const existingCategory = await this.categoryRepo.findCategoryById(categoryId);
         if(!existingCategory){
@@ -26,7 +27,15 @@ class ProductServices{
         const unitPrice = price * 100;
 
         const newProduct = await this.productRepo.createProduct({name, description, price: unitPrice, image, categoryId});
-        return newProduct;
+        //create inventory 
+        const newInventroy = await this.invetory.createInventory({productId: newProduct.id, stock});
+
+        // result 
+        const returnData = {
+            ...newProduct, 
+            stock: newInventroy.availableQuantity
+        }
+        return returnData;
     }
 
     async findAllProduct(){
@@ -54,7 +63,7 @@ class ProductServices{
     }
 
     async updateProductById(productId, updatedData){
-        const {name, description, price, image} = productData;
+        const {name, description, price, image, stock} = updatedData;
         const existingProduct = await this.productRepo.findProductById(productId);
         if(!existingProduct){
             logger.error({
@@ -67,10 +76,18 @@ class ProductServices{
                 description: 'There is no such product in a catalog.'
             })
         }
-        const unitPrice = price == existingProduct.price ? price : price * 100;
+        const unitPrice = price === existingProduct.price ? price : price * 100;
+        const updateInvetory = existingProduct.invetory.availableQuantity === stock ? false : true;
+        let inventory;
+        if(updateInvetory){
+            inventory = await this.invetory.incrementStockByProductId(existingProduct.id, stock);
+        }
 
         const updatedProduct = await this.productRepo.updateProductById(productId, {name, description, unitPrice, image});
-        return updatedProduct;
+        return {
+            ...updatedProduct, 
+            stock: inventory.availableQuantity
+        };
     }
 
     async deleteProductById(productId){
