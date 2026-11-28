@@ -8,15 +8,15 @@ class ProductRepository{
     }
 
     async findProductById(productId){
-        return this.model.where({id: productId}).include("category", "inventory").first()
+        return this.model.where({id: productId}).include("category").include("inventory").first()
     }
 
     async findProductsByName(productName){
-        return this.model.where({name: productName}).select(id, name, price, image).include("category", "inventory").all()
+        return this.model.where({name: productName}).select(id, name, price, image).include("category").include("inventory").all()
     }
 
     async findAllProduct(){
-        return this.model.include("inventory", "category" ).all();
+        return this.model.include( "category" ).include("inventory").all();
     }
 
     async updateProductById(productId, updatedData){

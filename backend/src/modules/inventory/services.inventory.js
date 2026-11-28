@@ -4,21 +4,21 @@ const DuplicateError = require("../../shared/error/Duplicate.error");
 const NotFoundError = require("../../shared/error/NotFound.error");
 
 class InventroyServices{
-    constructor(inventroyRepo){
-        this.inventroyRepo = inventroyRepo;
+    constructor(inventoryRepo){
+        this.inventoryRepo = inventoryRepo;
     }
-    validateQuantity(quantity){
-        if(!Number.isInteger(quantity) || quantity >=0){
+    validateQuantity(quantity) {
+        if (!Number.isInteger(quantity) || quantity <= 0) {
             throw new BadRequestError("Invalid stock quantity.", {
-                code: "INVALID_QUANTITY", 
+                code: "INVALID_QUANTITY",
                 description: "Quantity must be a positive integer."
-            })
+            });
         }
     }
     async createInventory(inventroyData){
         const {productId, stock } = inventroyData;
         this.validateQuantity(stock);
-        const existingInventroy = await this.inventroyRepo.findInventoryByProductId(productId);
+        const existingInventroy = await this.inventoryRepo.findInventoryByProductId(productId);
         if(existingInventroy){
             logger.error({
                 summary: 'FAILED, Inventroy creation.',
@@ -34,16 +34,16 @@ class InventroyServices{
 
         const availableQuantity = stock;
 
-        const newInventroy = await this.inventroyRepo.createInventory({availableQuantity, reservedQuantity: 0, productId});
+        const newInventroy = await this.inventoryRepo.createInventory({availableQuantity, reservedQuantity: 0, productId});
         return newInventroy;
     }
 
     async findAllInventroy(){
-        return await this.inventroyRepo.findAllInventory();
+        return await this.inventoryRepo.findAllInventory();
     }
 
     async findInventoryByProductId(productId){
-        const existingInventroy =  await this.inventroyRepo.findInventoryByProductId(productId);
+        const existingInventroy =  await this.inventoryRepo.findInventoryByProductId(productId);
         if(!existingInventroy){
             logger.error({
                 summary: 'FAILED, Inventroy fetching.',
@@ -62,7 +62,7 @@ class InventroyServices{
     async incrementStockByProductId(productId, additionalStock ){
         this.validateQuantity(additionalStock);
         
-        const updatedInventroy = await this.inventroyRepo.incrementStock(productId, additionalStock);
+        const updatedInventroy = await this.inventoryRepo.incrementStock(productId, additionalStock);
         if(updatedInventroy.count === 0){
             logger.error({
                 summary: 'FAILED, Inventroy updating.',
@@ -74,15 +74,15 @@ class InventroyServices{
                 description: 'There is no inventory for this product.'
             })
         }
-        return this.inventroyRepo.findInventoryByProductId(productId);
+        return this.inventoryRepo.findInventoryByProductId(productId);
     }
 
     async decrementStockByProductId(productId, reservedStock){
         this.validateQuantity(reservedStock);
 
-        const updatedInventroy = await this.inventroyRepo.reserveStock(productId, reservedStock);
+        const updatedInventroy = await this.inventoryRepo.reserveStock(productId, reservedStock);
         if(updatedInventroy.count === 0) {
-            const existingInventroy = await this.inventroyRepo.findInventoryByProductId(productId);
+            const existingInventroy = await this.inventoryRepo.findInventoryByProductId(productId);
             if(!existingInventroy){
                 logger.error({
                     summary: 'FAILED, Inventroy updating.',
@@ -104,14 +104,14 @@ class InventroyServices{
                 description: 'There is not enough stock in a catalog.'
             })
         }
-        return this.inventroyRepo.findInventoryByProductId(productId);
+        return this.inventoryRepo.findInventoryByProductId(productId);
     }
 
     async clearStockByProductId(productId, checkoutStock){
         this.validateQuantity(checkoutStock);
-        const updatedInventroy = await this.inventroyRepo.fulfillReservedStock(productId, checkoutStock);
+        const updatedInventroy = await this.inventoryRepo.fulfillReservedStock(productId, checkoutStock);
         if(updatedInventroy.count === 0){
-            const existingInventroy = await this.inventroyRepo.findInventoryByProductId(productId);
+            const existingInventroy = await this.inventoryRepo.findInventoryByProductId(productId);
             if(!existingInventroy){
                 logger.error({
                     summary: 'FAILED, Inventroy updating.',
@@ -134,15 +134,15 @@ class InventroyServices{
             })
         }
 
-        return this.inventroyRepo.findInventoryByProductId(productId);
+        return this.inventoryRepo.findInventoryByProductId(productId);
 
     }
 
     async releaseReserved(productId, releaseStock){
         this.validateQuantity(releaseStock);
-        const updatedInventroy = await this.inventroyRepo.releaseReservedStock(productId, releaseStock);
+        const updatedInventroy = await this.inventoryRepo.releaseReservedStock(productId, releaseStock);
         if(updatedInventroy.count === 0){
-            const existingInventroy = await this.inventroyRepo.findInventoryByProductId(productId);
+            const existingInventroy = await this.inventoryRepo.findInventoryByProductId(productId);
             if(!existingInventroy){
                 logger.error({
                     summary: 'FAILED, Inventroy updating.',
@@ -165,7 +165,7 @@ class InventroyServices{
             })
         }
 
-        return this.inventroyRepo.findInventoryByProductId(productId);
+        return this.inventoryRepo.findInventoryByProductId(productId);
     }
 
 

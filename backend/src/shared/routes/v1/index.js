@@ -11,7 +11,7 @@ const v1Router = express.Router();
 v1Router.get('/health',healthCheck );
 
 //product
-v1Router.get('/products', productRouter);
+v1Router.use('/products', productRouter);
 
 //order 
 

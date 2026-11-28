@@ -9,7 +9,7 @@ class ProductServices{
         this.invetory = invetory;
     }
 
-    async create(productData){
+    async createProduct(productData){
         const {name, description, price, image, categoryId, stock} = productData;
         // check the validation of category id
         const existingCategory = await this.categoryRepo.findCategoryById(categoryId);

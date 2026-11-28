@@ -1,5 +1,6 @@
 
 const BadRequestError = require("../error/BadRequest.error");
+const logger = require("../utils/logger.utils");
 
 function validate(schema, source = "body") {
 
@@ -10,7 +11,7 @@ function validate(schema, source = "body") {
         if (!result.success) {
 
             const errorDetails = result.error.issues.map((error) => ({
-                code: error.code,
+                code: error.code.toUpperCase(),
                 description: error.message,
                 path: error.path
             }));
